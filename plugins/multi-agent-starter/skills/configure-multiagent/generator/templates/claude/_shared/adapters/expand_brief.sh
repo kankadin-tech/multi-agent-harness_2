@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# ──────────────────────────────────────────────────────────────────────────
+# expand_brief.sh — brief 내 '@inline: <절대경로>' 마커를 파일 전문으로 전개
+#
+# 목적: isolated_tmp 등 격리 cwd에서 도는 워커(gemini/agy)는 격리 폴더 밖
+# 파일을 read_file 하면 권한 프롬프트가 뜨고, 비대화(no_tty) 실행이라 자동
+# 거부돼 죽는다(2026-08-23 실측). 마커로 지정한 파일을 디스패처가 프롬프트에
+# 미리 포함시키면 워커가 도구(파일 읽기·셸)를 쓸 필요 자체가 없어진다.
+#
+# 사용: expand_brief.sh <brief-file>   → 전개 결과를 stdout
+#  - 마커 형식: 줄 시작 '@inline: /절대/경로' (한 줄 하나)
+#  - 마커 줄은 포인터 문구로 치환되고, 파일 전문은 본문 말미에
+#    '=== INLINE: <경로> ===' 섹션으로 첨부된다
+#  - 마커 없는 brief는 원문 그대로 출력(무해·무변경)
+#  - 실패는 비0 exit: 파일 없음(6), 총량 초과(7; 기본 512KB,
+#    EXPAND_BRIEF_MAX_BYTES로 조정)
+# ──────────────────────────────────────────────────────────────────────────
+set -euo pipefail
+
+BRIEF="${1:?usage: expand_brief.sh <brief-file>}"
+[ -f "$BRIEF" ] || { echo "expand_brief: brief 없음: $BRIEF" >&2; exit 6; }
+MAX_BYTES="${EXPAND_BRIEF_MAX_BYTES:-524288}"
+
+total=0
+paths=()
+while IFS= read -r line || [ -n "$line" ]; do
+  if [[ "$line" =~ ^@inline:[[:space:]]*(/.+)$ ]]; then
+    p="${BASH_REMATCH[1]}"
+    if [ ! -f "$p" ]; then echo "expand_brief: 인라인 대상 없음: $p" >&2; exit 6; fi
+    total=$(( total + $(wc -c <"$p") ))
+    paths+=("$p")
+    printf '(첨부: %s 전문이 아래 "=== INLINE: %s ===" 섹션에 포함됨 — 파일 읽기 도구 불필요)\n' "$p" "$p"
+  else
+    printf '%s\n' "$line"
+  fi
+done <"$BRIEF"
+
+if [ "$total" -gt "$MAX_BYTES" ]; then
+  echo "expand_brief: 인라인 총량 초과: ${total}B > ${MAX_BYTES}B (EXPAND_BRIEF_MAX_BYTES로 조정 가능)" >&2
+  exit 7
+fi
+
+for p in "${paths[@]:-}"; do
+  [ -n "$p" ] || continue
+  printf '\n=== INLINE: %s ===\n\n' "$p"
+  cat -- "$p"
+  printf '\n=== END INLINE: %s ===\n' "$p"
+done

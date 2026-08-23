@@ -28,6 +28,8 @@ write_scope: none                      # none | tasks-only | "src/**, tests/**" 
 
 ```
 # 파일 경로로만 참조. 내용을 여기에 붙여넣지 말 것.
+# 예외 — 격리 cwd(isolated_tmp) 워커가 읽어야 하는 텍스트 파일: '@inline: /절대/경로' 한 줄(줄 시작).
+#   디스패처(expand_brief.sh)가 전문을 프롬프트에 전개한다(격리 밖 read_file은 권한 자동 거부로 사망).
 task:    tasks/<task-name>/task.md
 context: tasks/<task-name>/context.md
 sources: tasks/<task-name>/sources/<file>

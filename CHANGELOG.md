@@ -5,6 +5,20 @@
 (정본: `generator/templates/{claude,codex}/CHANGELOG.md`)를 참조한다.
 형식은 [Keep a Changelog](https://keepachangelog.com/), 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## [3.9.0] - 2026-08-23
+
+### Added
+- **brief `@inline:` 전개 (3 flavor 공통)** — 디스패처(`call_worker.sh`)가 brief의
+  `@inline: /절대/경로` 마커를 파일 전문으로 전개해 프롬프트에 포함시킨다(신규 헬퍼
+  `_shared/adapters/expand_brief.sh`). 격리 cwd(`isolated_tmp`) 워커가 격리 밖 파일을
+  read_file 하면 권한 프롬프트가 뜨고 비대화(no_tty) 실행이라 자동 거부로 죽는 문제
+  (온디바이스 실측 2026-08-23)의 근본 해소 — 파일 접근 도구가 아예 불필요해진다.
+  마커 없는 brief는 바이트 단위 무변경 경로. 실패는 백엔드 호출 전 명확히(파일 없음
+  exit 6, 총량 512KB 초과 exit 7 — `EXPAND_BRIEF_MAX_BYTES`로 조정).
+  task_dir 유도는 원본 brief 경로(`BRIEF_ORIG`) 기준으로 고정해 전개 시에도 불변.
+- validate C1 필수 파일에 `_shared/adapters/expand_brief.sh` 추가.
+- 오프라인 디스패처 테스트 `tests/dispatcher/test_inline.sh` (전개 도달·무마커 무변경·실패 경로).
+
 ## [3.8.0] - 2026-08-09
 
 ### Added

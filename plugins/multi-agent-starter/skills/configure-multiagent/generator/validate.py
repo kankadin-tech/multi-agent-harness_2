@@ -99,6 +99,8 @@ def run_checks(target: Path, flavor: str) -> list[tuple[bool, str]]:
         "_shared/check-invariants.sh",
         # 볼트 브리지(D9) — generator가 3 flavor 전부에 배포 보장. vault.config는 scaffold-once.
         "_shared/adapters/export_to_vault.sh", "_shared/vault-bridge.md", "_shared/vault.config",
+        # brief @inline 전개 헬퍼 — 격리 cwd 워커의 파일 접근 불요화 (2026-08-23)
+        "_shared/adapters/expand_brief.sh",
         # 승인 게이트(D14) — 판정 정본. 3 flavor 전부에 배포(배선은 flavor별로 다름).
         "_shared/hooks/approval_gate.py",
         "_templates/log.md", "_templates/context.md", "_templates/worker-brief.md",

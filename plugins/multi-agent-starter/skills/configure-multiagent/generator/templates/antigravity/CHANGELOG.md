@@ -2,6 +2,13 @@
 
 이 파일은 multi-agent-starter (Antigravity flavor) orchestration 시스템의 주요 변경을 기록한다.
 
+## [0.7.0] - 2026-08-23
+
+### Added
+- **brief `@inline:` 전개** — 디스패처가 `@inline: /절대/경로` 마커를 파일 전문으로
+  프롬프트에 전개한다(`_shared/adapters/expand_brief.sh`). 격리 cwd 워커의 격리 밖
+  read_file 권한 자동 거부 사망(온디바이스 실측)의 근본 해소. 마커 없는 brief 무변경.
+
 ## [0.6.0] - 2026-08-09
 
 ### Added

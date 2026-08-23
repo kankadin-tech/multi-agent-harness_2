@@ -31,8 +31,12 @@ write_scope: none             # none | tasks-only | "src/**, tests/**" 등 패�
 task:    tasks/<task-name>/task.md
 context: tasks/<task-name>/context.md
 sources: tasks/<task-name>/sources/<file>
-# gemini 이미지/PDF 검수: 분석 대상의 절대경로를 본문에 직접 적는다(아래 예).
-# image: /absolute/path/to/thumb.png   ← agy가 본문 경로를 열어 본다. --add-dir 쓰지 말 것.
+# gemini 등 격리 cwd 워커가 읽어야 하는 텍스트 파일: '@inline: /절대/경로' 한 줄(줄 시작).
+#   디스패처가 전문을 프롬프트에 전개한다(파일 읽기 도구 불요). 근거: isolated_tmp에서
+#   격리 밖 read_file은 권한 프롬프트→비대화 자동 거부로 사망(온디바이스 실측 2026-08-23).
+# gemini 이미지/PDF 검수: 분석 대상의 절대경로를 본문에 직접 적는다(아래 예). --add-dir 쓰지 말 것.
+#   단 격리 cwd에서 미디어 경로 접근도 거부될 수 있음 — 실패 시 task_dir 정책 워커나 오케스트레이터 경유로 대체.
+# image: /absolute/path/to/thumb.png
 ```
 
 ## Constraints

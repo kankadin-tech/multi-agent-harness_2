@@ -147,6 +147,7 @@ decision tree로 "누구를" 고른 뒤, "어떻게 엮을지" 고른다. **단�
   - **왜 flash가 기본인가**: `agy` 최신 세대(3.6)에는 **flash 티어만 존재한다**(3.6-pro 없음. pro는 구세대 `3.1-pro-high`까지). 세대와 티어가 엇갈릴 때는 최신 세대를 우선하므로 `gemini-3.6-flash-high`가 현 시점 최상위다.
   - **per-call 핀 가능** (2026-07-26 교정): 과거 "agy 모델은 전역·계정단위(`/model`)라 per-call 핀 불가"라고 기록돼 있었으나, 현재 `agy`는 `--model <id>` 플래그로 호출별 지정이 되며 backends.json이 그 방식을 쓴다. 구 기록 근거(`_shared/learnings.md` [2026-06-02] · `design-basis.md` D4)는 이 지점에서 무효.
   - **점검 절차**: `agy models`로 가용 목록을 뽑아 핀이 여전히 최신 세대·최상위 티어인지 대조한다. `agy`는 별칭을 제공하지 않으므로 **핀 + 주기 점검이 유일한 방법**이다. 새 세대나 동세대 pro 티어가 보이면 핀을 갱신한다.
+  - **brief에 파일 전문이 필요하면 `@inline:` 마커**: gemini는 `cwd_policy: isolated_tmp`라 격리 밖 파일 read_file이 권한 프롬프트→비대화 자동 거부로 죽는다(온디바이스 실측 2026-08-23). brief에 `@inline: /절대/경로` 줄을 넣으면 디스패처(`expand_brief.sh`)가 전문을 프롬프트에 전개해 파일 접근 자체가 불필요해진다.
   - **폴백B 상태**: 어댑터 구현 완료·검증 완료(2026-07-26, 실호출 exit 0). `GEMINI_API_KEY` 필요. `agy` OAuth와 **독립된 인증 경로**라 Antigravity 장애 시에도 생존한다 — 폴백A는 같은 인증을 쓰므로 서비스 레벨 이중화는 폴백B가 담당한다.
 
 이 정책은 사용자별 config에 따라 달라질 수 있다 — starter clone 받은 학습자는 본인의 `~/.codex/config.toml` 기본값을 한 번 확인하고 자기 환경에 맞게 조정한다.

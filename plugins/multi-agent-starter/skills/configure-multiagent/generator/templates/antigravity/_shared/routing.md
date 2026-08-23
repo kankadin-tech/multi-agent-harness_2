@@ -66,6 +66,8 @@ bash _shared/adapters/call_worker.sh <role> <brief-file>   # 결과 = JSON envel
 ```
 Orchestrator는 envelope의 stdout을 `result.md`에 기록한다. (claude-main=`claude` CLI, codex-main/codex-critic=`codex` CLI)
 
+격리 cwd(`cwd_policy: isolated_tmp`)에서 도는 워커가 파일 전문을 읽어야 하면 brief에 `@inline: /절대/경로` 줄을 넣는다 — 디스패처(`expand_brief.sh`)가 전문을 프롬프트에 전개해 파일 접근(권한 프롬프트→비대화 자동 거부, 온디바이스 실측 2026-08-23)이 불필요해진다.
+
 ## Worker 역할 상세
 
 ### claude-main

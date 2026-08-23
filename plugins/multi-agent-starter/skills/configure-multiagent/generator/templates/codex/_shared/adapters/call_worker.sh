@@ -55,6 +55,16 @@ elif [ -f "$GATE" ] && command -v python3 >/dev/null 2>&1; then
   [ "$grc" -eq 0 ] || die "승인 게이트가 이 호출을 거부했습니다(사유는 위)." 9
 fi
 
+# ── brief 인라인 전개 ──
+# '@inline: /절대/경로' 마커가 있으면 파일 전문을 프롬프트에 포함시킨다(expand_brief.sh).
+# 격리 cwd 워커(gemini isolated_tmp)의 파일 접근 불요화가 목적. 마커 없으면 무변경 경로.
+BRIEF_ORIG="$BRIEF"
+if grep -qE '^@inline:[[:space:]]*/' "$BRIEF"; then
+  BRIEF_EXPANDED="$(mktmp)"
+  bash "$SCRIPT_DIR/expand_brief.sh" "$BRIEF" >"$BRIEF_EXPANDED" || die "brief 인라인 전개 실패(사유는 위)" 6
+  BRIEF="$BRIEF_EXPANDED"
+fi
+
 # 폴백 가용성 사전 점검(경고만): primary가 죽고 나서야 폴백 불가를 아는 것을 방지
 while IFS= read -r _fe; do
   [ -n "$_fe" ] && [ -z "${!_fe:-}" ] && \
@@ -74,7 +84,8 @@ err_envelope() {  # err_envelope <exit_code> <backend> <model> <msg>
 # brief 경로에서 작업 폴더 유도: tasks/<task>/workers/<role>/brief.md → tasks/<task>
 # 못 찾으면 ROOT(종전 동작)로 폴백.
 task_dir_from_brief() {
-  local d; d="$(dirname -- "$BRIEF")"
+  # 인라인 전개 시 BRIEF는 tmp 사본으로 바뀌므로 원본 경로로 작업 폴더를 유도한다
+  local d; d="$(dirname -- "${BRIEF_ORIG:-$BRIEF}")"
   while [ "$d" != "/" ]; do
     if [ "$(basename -- "$(dirname -- "$d")")" = "tasks" ]; then printf '%s' "$d"; return 0; fi
     d="$(dirname -- "$d")"
