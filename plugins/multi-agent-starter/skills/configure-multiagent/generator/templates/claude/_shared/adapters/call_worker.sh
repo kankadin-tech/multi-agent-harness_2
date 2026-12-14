@@ -5,12 +5,15 @@
 # 반환: stdout에 result envelope(JSON). exit 0=성공, 비0=실패/거부.
 set -euo pipefail
 
-# ── 임시자원 추적 + 강제 정리(die·인터럽트·정상 모두) ──
-_TMPS=()
-cleanup() { local p; for p in "${_TMPS[@]:-}"; do [ -n "$p" ] && rm -rf -- "$p"; done; return 0; }  # 항상 0: EXIT trap이 종료코드 덮어쓰지 않도록
-trap cleanup EXIT INT TERM
-mktmp()  { local t; t="$(mktemp)";    _TMPS+=("$t"); printf '%s' "$t"; }
-mktmpd() { local t; t="$(mktemp -d)"; _TMPS+=("$t"); printf '%s' "$t"; }
+# ── 임시자원: 호출 1회당 작업 디렉터리 하나, 그 안에만 임시파일 — EXIT에서 통째로 삭제 ──
+# (종전 `_TMPS+=`는 `$(mktmp)` 서브셸 안에서 실행돼 부모 배열에 남지 않았고, 정리가 무효였다.)
+_WORK="$(mktemp -d)"
+cleanup() { rm -rf -- "$_WORK"; return 0; }  # 항상 0: EXIT trap이 종료코드 덮어쓰지 않도록
+trap cleanup EXIT
+trap 'cleanup; trap - INT;  kill -INT  $$' INT    # 정리 후 실제로 종료(시그널 재전달)
+trap 'cleanup; trap - TERM; kill -TERM $$' TERM
+mktmp()  { mktemp    "$_WORK/tmp.XXXXXX"; }
+mktmpd() { mktemp -d "$_WORK/dir.XXXXXX"; }
 
 die() { echo "call_worker: $1" >&2; exit "${2:-1}"; }
 
@@ -37,20 +40,37 @@ run_limited() {  # run_limited <secs> -- <cmd...>
 }
 
 # brief 절대경로화 + 검증 ('--'로 옵션 하이재킹 방어)
-case "$BRIEF" in *..*) die "brief 경로에 '..' 금지" 6;; esac
+# '..'는 경로 성분일 때만 거부 — `v1..2-plan` 같은 정상 폴더명은 통과.
+case "/$BRIEF/" in */../*) die "brief 경로에 '..' 성분 금지" 6;; esac
 [ -f "$BRIEF" ] || die "brief 파일 없음: $BRIEF" 6
 BRIEF="$(cd "$(dirname -- "$BRIEF")" && pwd)/$(basename -- "$BRIEF")"
 
-rec="$(jq -c --arg r "$ROLE" '.workers[$r] // empty' "$BACKENDS")"
+# ── 유효 backends 설정: _shared/backends.json + _local/backends.override.json(깊은 병합) ──
+# 병합 로직은 backends_effective.py 한 곳. python3이 없으면 종전처럼 기본 파일만 쓴다(경고).
+OVERRIDE="$ROOT/_local/backends.override.json"
+if command -v python3 >/dev/null 2>&1; then
+  BACKENDS_JSON="$(python3 "$SCRIPT_DIR/backends_effective.py" --root "$ROOT")" \
+    || die "유효 backends 설정을 만들지 못했습니다(사유는 위)" 5
+else
+  [ -f "$OVERRIDE" ] && echo "call_worker: 경고 — python3 없음: $OVERRIDE 를 무시하고 기본 backends.json만 사용합니다." >&2
+  BACKENDS_JSON="$(cat "$BACKENDS")"
+fi
+
+rec="$(jq -c --arg r "$ROLE" '.workers[$r] // empty' <<<"$BACKENDS_JSON")"
 [ -n "$rec" ] || die "role 미정의: $ROLE" 2
 
 # ── 승인 게이트(기계적 강제) ──
 # 종전엔 workers_approved·max_worker_calls가 문서 규약뿐이라 셸에서 직접 실행하면
 # 무승인 호출이 그대로 나갔다. 판정 정본은 _shared/hooks/approval_gate.py.
+# 게이트 파일이나 python3이 없으면 경고 후 계속(차단하지 않음 — D14 설계 결정).
 GATE="$ROOT/_shared/hooks/approval_gate.py"
 if [ "${MULTIAGENT_SKIP_APPROVAL_GATE:-0}" = "1" ]; then
   echo "call_worker: 경고 — 승인 게이트를 우회했습니다(MULTIAGENT_SKIP_APPROVAL_GATE=1)." >&2
-elif [ -f "$GATE" ] && command -v python3 >/dev/null 2>&1; then
+elif [ ! -f "$GATE" ]; then
+  echo "call_worker: 경고 — 승인 게이트 파일 없음($GATE): 게이트 없이 진행합니다." >&2
+elif ! command -v python3 >/dev/null 2>&1; then
+  echo "call_worker: 경고 — python3 없음: 승인 게이트를 건너뜁니다." >&2
+else
   grc=0; python3 "$GATE" --role "$ROLE" --brief "$BRIEF" >&2 || grc=$?
   [ "$grc" -eq 0 ] || die "승인 게이트가 이 호출을 거부했습니다(사유는 위)." 9
 fi
@@ -61,7 +81,8 @@ fi
 BRIEF_ORIG="$BRIEF"
 if grep -qE '^@inline:[[:space:]]*/' "$BRIEF"; then
   BRIEF_EXPANDED="$(mktmp)"
-  bash "$SCRIPT_DIR/expand_brief.sh" "$BRIEF" >"$BRIEF_EXPANDED" || die "brief 인라인 전개 실패(사유는 위)" 6
+  MULTIAGENT_ROOT="$ROOT" bash "$SCRIPT_DIR/expand_brief.sh" "$BRIEF" >"$BRIEF_EXPANDED" \
+    || die "brief 인라인 전개 실패(사유는 위)" 6
   BRIEF="$BRIEF_EXPANDED"
 fi
 
@@ -137,7 +158,11 @@ run_backend() {
       esac
     done <<<"$args_json"
     # codex 워커: 기본은 git 요구(안전망). git 없으면 명확히 실패. 옵트아웃 시에만 우회.
-    if [ "$command_bin" = "codex" ]; then
+    # args_template에 --skip-git-repo-check가 이미 있으면(기본 backends.json) 둘 다 건너뜀 —
+    # 플래그 중복 주입·불필요한 git 요구를 피한다.
+    local _has_skip=0 _y
+    for _y in "${cmd[@]}"; do [ "$_y" = "--skip-git-repo-check" ] && _has_skip=1; done
+    if [ "$command_bin" = "codex" ] && [ "$_has_skip" = 0 ]; then
       if [ "${MULTIAGENT_CODEX_SKIP_GIT:-0}" = "1" ]; then
         local -a _nc=(); local _ins=0 _x
         for _x in "${cmd[@]}"; do
@@ -191,9 +216,17 @@ run_backend() {
   ) >"$out" 2>"$err" || rc=$?
   dur=$(( $(date +%s) - start ))
 
-  local status="ok"
+  local status="ok" ret="$rc"
   [ "$rc" -ne 0 ] && status="error"
   [ "$rc" -eq 124 ] && status="timeout"
+  # exit 0인데 stdout이 비었거나 공백뿐이면 실패다(예: agy가 권한 프롬프트를 못 띄워 0바이트로
+  # 끝나는 경우 — 2026-08-31 실측). status=error·사유 empty_output, 비0(10) 반환으로 폴백 체인을
+  # 탄다. envelope의 exit_code는 워커의 실제 종료코드(0)를 보존한다.
+  if [ "$rc" -eq 0 ] && ! grep -q '[^[:space:]]' "$out"; then
+    status="error"; ret=10
+    { echo "empty_output: 워커가 exit 0에 빈 stdout을 반환했습니다(폴백 대상)."; cat "$err"; } >"$err.e"
+    mv -f "$err.e" "$err"
+  fi
 
   redact <"$err" >"$errd"
   jq -n --arg status "$status" --argjson exit "$rc" \
@@ -201,8 +234,18 @@ run_backend() {
         --argjson dur "$dur" --arg backend "$ctype" --arg model "$model" \
         '{status:$status, exit_code:$exit, backend:$backend, model:$model,
           duration_s:$dur, stdout:$stdout, stderr_sanitized:$stderr}'
-  return "$rc"
+  return "$ret"
 }
+
+# ── 호출 원장: tasks/<task>/workers/.calls.log 에 1줄(ISO시각, role, brief 경로) ──
+# 게이트의 예산 집계는 max(원장 줄 수, log.md [WORKER_CALL] 수). 디스패처 경유 호출은 여기서만
+# 기록한다(훅 모드 게이트는 Bash 호출을 기록하지 않음 — 이중 기록 방지). 작업 폴더 밖 brief는 미기록.
+TASK_DIR="$(task_dir_from_brief)"
+if [ "$TASK_DIR" != "$ROOT" ]; then
+  mkdir -p "$TASK_DIR/workers" 2>/dev/null && \
+    printf '%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$ROLE" "$BRIEF_ORIG" >>"$TASK_DIR/workers/.calls.log" \
+    || echo "call_worker: 경고 — 호출 원장 기록 실패: $TASK_DIR/workers/.calls.log" >&2
+fi
 
 # primary → 실패 시 fallbacks 순차 (set -e 우회: || prc=$?)
 prc=0; env_primary="$(run_backend "$rec")" || prc=$?

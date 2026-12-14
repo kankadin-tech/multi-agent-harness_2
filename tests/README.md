@@ -27,7 +27,16 @@ bash   tests/dispatcher/test_fallback.sh
 | `dispatcher/_lib.sh` | 공용 assert·가짜 bin·디스패처 호출 헬퍼 | |
 | `dispatcher/test_fallback.sh` | primary 실패 → fallback (S5) | 가짜 `agy`(exit1)+`claude`(exit0) |
 | `dispatcher/test_timeout.sh` | timeout → 124 (S6) | 가짜 `agy` sleep |
-| `dispatcher/test_guards.sh` | usage/`..`/role/allowlist 차단 (A6) | |
+| `dispatcher/test_guards.sh` | usage/`..` 성분/role/allowlist 차단 (A6) | `v1..2-plan` 같은 폴더명은 통과 |
+| `test_gate_hook.py` | 승인 게이트: 경로 탐지(한글·공백·따옴표)·허용 시 무출력·파서 3형식·워커 CLI 직접 호출 차단·예산(기본 6, 원장)·codex cwd | 실제 PreToolUse 페이로드를 stdin으로 |
+| `test_backends_effective.py` | `_local/backends.override.json` 깊은 병합 + 정본 backends.json 기본값(codex `--skip-git-repo-check`, timeout 900) | |
+| `test_export_vault.py` | 다른 하네스 루트의 같은 task명 분리 저장, vault.config 부재 메시지 | 임시 볼트 |
+| `test_invariants_negative.py` | check-invariants.sh 음성 대조 — 문서 삭제·거수기 게이트 사본에서 FAIL | |
+| `dispatcher/test_tmp_cleanup.sh` | 호출당 작업 디렉터리 정리(정상·TERM·INT) | |
+| `dispatcher/test_empty_output.sh` | exit 0 + 빈 stdout → error(empty_output) → 폴백 | |
+| `dispatcher/test_override.sh` | 로컬 오버라이드가 디스패처에 적용(핀 교체·role 삭제·커스텀 role) | |
+| `dispatcher/test_gate_wiring.sh` | 게이트 부재 경고, 거부/허용, 호출 원장 `workers/.calls.log`, 원장 기반 예산 소진 | |
+| `dispatcher/test_inline.sh` | `@inline` 전개 + 하네스 루트 밖·심링크 거부, `MULTIAGENT_INLINE_ALLOW` 예외 | |
 
 ## 자동화되지 않는 것 (수동 — `docs/ACCEPTANCE.md` 참조)
 

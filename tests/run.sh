@@ -20,6 +20,17 @@ for t in "$HERE"/dispatcher/test_*.sh; do
   bash "$t" || fail=1
 done
 
+REPO="$(cd "$HERE/.." && pwd)"
+echo
+echo "== system invariants (정본 루트) =="
+inv_out="$(bash "$REPO/_shared/check-invariants.sh")"; inv_rc=$?
+printf '%s\n' "$inv_out" | tail -2
+[ "$inv_rc" -eq 0 ] || fail=1
+
+echo
+echo "== templates/claude drift (sync check) =="
+python3 "$REPO/plugins/multi-agent-starter/skills/configure-multiagent/generator/sync_claude_template.py" || fail=1
+
 echo
 if [ "$fail" -eq 0 ]; then echo "ALL TESTS PASS"; else echo "SOME TESTS FAILED"; fi
 exit "$fail"

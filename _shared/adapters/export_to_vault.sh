@@ -71,7 +71,10 @@ VAULT="$(expand_tilde "$VAULT")"
 # DOMAIN(frontmatter): --domain 플래그면 그 값, 아니면 목적지 basename (항상 폴더와 일치)
 # 핵심: `--domain X` 하나만 줘도 목적지가 inbox/notes/X 로 따라오고 frontmatter와 일치한다.
 CFG="$HARNESS_ROOT/_shared/vault.config"
-cfg_get() { [[ -f "$CFG" ]] && awk -F= -v k="$1" '$0 ~ "^[[:space:]]*"k"[[:space:]]*=" {sub(/^[^=]*=/,"");gsub(/^[[:space:]]+|[[:space:]]+$/,"");print;exit}' "$CFG"; }
+# vault.config 는 선택(없으면 기본값). 종전엔 `[[ -f ]] &&` 가 실패를 반환해 set -e 가
+# 명령치환 대입에서 메시지 없이 exit 1 시켰다 — 부재를 알리고 기본값으로 계속한다.
+[[ -f "$CFG" ]] || echo "vault.config 없음($CFG) — 볼트·도메인 기본값으로 진행합니다." >&2
+cfg_get() { [[ -f "$CFG" ]] || return 0; awk -F= -v k="$1" '$0 ~ "^[[:space:]]*"k"[[:space:]]*=" {sub(/^[^=]*=/,"");gsub(/^[[:space:]]+|[[:space:]]+$/,"");print;exit}' "$CFG"; }
 _cfg_domain="$(cfg_get domain)"; _cfg_inbox="$(cfg_get inbox_dir)"
 if   [[ -n "$INBOX_DIR_FLAG" ]];  then INBOX_REL="$INBOX_DIR_FLAG"
 elif [[ "$DOMAIN_SET" -eq 1 ]];   then INBOX_REL="inbox/notes/$DOMAIN"
@@ -127,6 +130,17 @@ export_one() {
   # 날짜 제외 안정 파일명 → 재export는 같은 노트를 in-place 갱신(파편화 방지). 날짜는 frontmatter에.
   OUT_NAME="harness_${SLUG}.md"
   DEST="$NOTES_DIR/$OUT_NAME"
+
+  # 다른 하네스 루트의 같은 task명이 한 노트로 덮이지 않게: 기존 노트의 harness_root 가
+  # 현재 루트와 다르면 루트 폴더명 슬러그를 붙인 별도 파일로 쓴다(같은 루트의 재export는 갱신).
+  if [[ -e "$DEST" ]]; then
+    local EXISTING_ROOT
+    EXISTING_ROOT="$(awk '/^harness_root:/{sub(/^harness_root:[[:space:]]*/,"");print;exit}' "$DEST" 2>/dev/null || true)"
+    if [[ -n "$EXISTING_ROOT" && "$EXISTING_ROOT" != "$HARNESS_ROOT" ]]; then
+      OUT_NAME="harness_$(slugify "$(basename "$HARNESS_ROOT")")_${SLUG}.md"
+      DEST="$NOTES_DIR/$OUT_NAME"
+    fi
+  fi
 
   # no-clobber: 하네스 산출물이 아닌 사용자 파일은 절대 덮어쓰지 않음
   if [[ "$DRY_RUN" -eq 0 && -e "$DEST" ]] && ! grep -q '^source: harness$' "$DEST" 2>/dev/null; then
