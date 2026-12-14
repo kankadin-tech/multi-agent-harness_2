@@ -1,0 +1,24 @@
+#!/bin/sh
+# mah — 플러그인 CLI shim. 자기 실경로(심링크 해석)에서 플러그인 루트를 구해
+# `python3 -I <root>/lib/mah/cli.py "$@"`를 exec한다. Bash 도구 명령에는 CLAUDE_PLUGIN_ROOT가
+# 없으므로 파일 위치로만 경로를 계산한다.
+self="$0"
+case "$self" in
+  */*) ;;
+  *) self="$(command -v -- "$self" 2>/dev/null || printf '%s' "$self")" ;;
+esac
+n=0
+while [ -L "$self" ] && [ "$n" -lt 40 ]; do
+  t="$(readlink -- "$self")" || break
+  case "$t" in
+    /*) self="$t" ;;
+    *)  self="$(dirname -- "$self")/$t" ;;
+  esac
+  n=$((n+1))
+done
+root="$(cd "$(dirname -- "$self")/.." && pwd -P)" || { echo "mah: 플러그인 루트를 찾지 못했습니다($self)" >&2; exit 1; }
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "mah: python3이 필요합니다(PATH에 없음). macOS는 Xcode Command Line Tools, 그 외는 배포판 패키지로 설치하세요." >&2
+  exit 127
+fi
+exec python3 -I "$root/lib/mah/cli.py" "$@"

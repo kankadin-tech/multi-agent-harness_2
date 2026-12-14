@@ -24,9 +24,9 @@
       "timeout": 300,
       "fallbacks": [
         {
-          "model": "codex-default", "call_type": "cli", "brief_mode": "stdin", "timeout": 300,
+          "model": "codex-default", "call_type": "cli", "brief_mode": "stdin", "timeout": 900,
           "approval_class": "worker", "result_capture": "envelope", "cwd_policy": "task_dir",
-          "cli": { "command": "codex", "args_template": ["exec", "--sandbox", "workspace-write", "-"],
+          "cli": { "command": "codex", "args_template": ["exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-"],
                    "non_interactive": { "stdin": "brief", "no_tty": true, "on_permission_prompt": "fail" } }
         }
       ]
@@ -45,9 +45,9 @@
       "timeout": 300,
       "fallbacks": [
         {
-          "model": "codex-default", "call_type": "cli", "brief_mode": "stdin", "timeout": 300,
+          "model": "codex-default", "call_type": "cli", "brief_mode": "stdin", "timeout": 900,
           "approval_class": "worker", "result_capture": "envelope", "cwd_policy": "task_dir",
-          "cli": { "command": "codex", "args_template": ["exec", "--sandbox", "read-only", "-"],
+          "cli": { "command": "codex", "args_template": ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "-"],
                    "non_interactive": { "stdin": "brief", "no_tty": true, "on_permission_prompt": "fail" } }
         }
       ]
@@ -65,10 +65,10 @@
       "write_policy": "none",
       "approval_class": "worker",
       "result_capture": "envelope",
-      "timeout": 300,
+      "timeout": 900,
       "fallbacks": [
         {
-          "model": "gemini-3.6-flash-low", "call_type": "cli", "brief_mode": "content", "timeout": 300,
+          "model": "gemini-3.6-flash-low", "call_type": "cli", "brief_mode": "content", "timeout": 900,
           "approval_class": "worker", "result_capture": "envelope",
           "cwd_policy": "isolated_tmp", "write_policy": "none",
           "cli": {

@@ -9,8 +9,17 @@
     {
       "name": "multi-agent-starter",
       "description": "\"멀티 에이전트 시스템 구성해줘\"로 file-as-memory 오케스트레이션 시스템(승인 게이트·작업 재진입 프로토콜·토폴로지 4패턴·불변식 자가점검)을 대상 폴더에 결정적으로 생성. flavor: claude | codex | antigravity.",
-      "version": "3.8.0",
+      "version": "3.9.0",
       "source": "./plugins/multi-agent-starter",
+      "author": {
+        "name": "netwaif"
+      }
+    },
+    {
+      "name": "mah",
+      "description": "file-as-memory 멀티에이전트 하네스 v4(Claude 전용). 규칙·코드는 플러그인 1벌, 프로젝트에는 tasks/·_local/·.harness/manifest.json만. 승인·완료 게이트(hook), 외부 CLI 디스패처(mah call), 볼트 export(mah export). 하네스 루트가 아닌 프로젝트에서는 no-op.",
+      "version": "4.0.0",
+      "source": "./plugins/mah",
       "author": {
         "name": "netwaif"
       }

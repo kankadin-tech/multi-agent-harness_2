@@ -39,4 +39,28 @@ dispatch "$ROOT" w "$ROOT/b-missing.md"
 assert_eq "인라인 대상 없음 → exit 6" 6 "$RC"
 assert_contains "실패 사유 표면화" "인라인" "$ERR"
 
+# 4) C: 하네스 루트 밖 파일은 전개 거부(exit 8) — 외부 모델 프롬프트에 실리지 않는다
+OUTSIDE="$(mktemp -d)"
+echo "OUTSIDE-SECRET" > "$OUTSIDE/leak.md"
+printf '@inline: %s/leak.md\n' "$OUTSIDE" > "$ROOT/b-outside.md"
+dispatch "$ROOT" w "$ROOT/b-outside.md"
+assert_eq       "루트 밖 대상 → exit 6(디스패처) / 전개기 exit 8" 6 "$RC"
+assert_contains "루트 밖 사유"                "하네스 루트 밖" "$ERR"
+case "$OUT" in *OUTSIDE-SECRET*) echo "  FAIL: 루트 밖 내용이 프롬프트에 실림"; FAIL=$((FAIL+1));;
+  *) echo "  PASS: 루트 밖 내용 미전개"; PASS=$((PASS+1));; esac
+bash "$REPO/_shared/adapters/expand_brief.sh" "$ROOT/b-outside.md" >/dev/null 2>&1
+assert_eq       "expand_brief.sh 단독 실행 exit 8"  8 "$?"
+
+# 5) 루트 안 심링크가 밖을 가리키면 실경로 기준으로 거부
+ln -s "$OUTSIDE/leak.md" "$ROOT/link.md"
+printf '@inline: %s/link.md\n' "$ROOT" > "$ROOT/b-link.md"
+dispatch "$ROOT" w "$ROOT/b-link.md"
+assert_eq "밖을 가리키는 심링크 → 거부" 6 "$RC"
+
+# 6) MULTIAGENT_INLINE_ALLOW 접두사(콜론 구분)로 예외 허용
+OUT="$(MULTIAGENT_INLINE_ALLOW="/nonexistent:$(cd "$OUTSIDE" && pwd -P)" MULTIAGENT_ROOT="$ROOT" PATH="$ROOT/_shared/bin:$PATH" bash "$DISPATCHER" w "$ROOT/b-outside.md" 2>/dev/null)"; RC=$?
+assert_eq       "허용 접두사 → exit 0"        0 "$RC"
+assert_contains "허용 접두사 → 전개됨"        "OUTSIDE-SECRET" "$OUT"
+
+rm -rf "$ROOT" "$OUTSIDE"
 finish

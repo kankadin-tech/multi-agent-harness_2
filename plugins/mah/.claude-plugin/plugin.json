@@ -1,0 +1,8 @@
+{
+  "name": "mah",
+  "version": "4.0.0",
+  "description": "file-as-memory 멀티에이전트 하네스(Claude 전용). 규칙·코드는 이 플러그인 1벌에만 있고 프로젝트에는 tasks/·_local/·.harness/manifest.json만 둔다. 승인 게이트·완료 게이트(hook)·외부 CLI 디스패처(mah call)·볼트 export(mah export)·작업 폴더 생성(mah task new)을 제공한다. 하네스 루트가 아닌 프로젝트에서는 완전한 no-op.",
+  "author": {
+    "name": "netwaif"
+  }
+}

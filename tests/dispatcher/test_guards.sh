@@ -17,9 +17,16 @@ JSON
 )"
 echo "brief" > "$ROOT/brief.txt"
 
-# brief 경로에 '..' → exit 6
+# brief 경로에 '..' 성분 → exit 6
 dispatch "$ROOT" t "$ROOT/../x"
 assert_eq "brief '..' → exit 6" 6 "$RC"
+dispatch "$ROOT" t "$ROOT/sub/../brief.txt"
+assert_eq "brief 중간 '..' 성분 → exit 6" 6 "$RC"
+# '..'가 폴더명의 일부일 뿐이면 통과(B3 — 종전 *..* 패턴이 v1..2-plan 을 거부했다)
+mkdir -p "$ROOT/v1..2-plan"; echo "brief" > "$ROOT/v1..2-plan/brief.txt"
+fake_bin "$ROOT" agy 0
+dispatch "$ROOT" t "$ROOT/v1..2-plan/brief.txt"
+assert_eq "'v1..2-plan' 폴더명 → 통과(exit 0)" 0 "$RC"
 
 # 미정의 role → exit 2
 dispatch "$ROOT" nope "$ROOT/brief.txt"

@@ -24,15 +24,23 @@ expect_all() {
   if [ "$ok" -eq 1 ]; then pass "$id $desc"; else fail "$id $desc"; fi
 }
 
-# expect_any ID desc pattern file...  — 파일들 중 하나라도 매치하면 PASS
+# missing_file file... — 하나라도 없으면 그 경로를 출력(없는 파일은 "매치 없음"이 아니라 FAIL이어야 한다)
+missing_file() {
+  for f in "$@"; do [ -f "$f" ] || { printf '%s' "$f"; return 0; }; done
+  return 1
+}
+
+# expect_any ID desc pattern file...  — 파일들 중 하나라도 매치하면 PASS (파일 부재는 FAIL)
 expect_any() {
   id="$1"; desc="$2"; pat="$3"; shift 3
+  local miss; miss="$(missing_file "$@")" && { fail "$id $desc (파일 없음: $miss)"; return; }
   if grep -qsE "$pat" "$@" 2>/dev/null; then pass "$id $desc"; else fail "$id $desc"; fi
 }
 
-# expect_absent ID desc pattern file...  — 어느 파일에서도 매치가 없어야 PASS
+# expect_absent ID desc pattern file...  — 어느 파일에서도 매치가 없어야 PASS (파일 부재는 FAIL)
 expect_absent() {
   id="$1"; desc="$2"; pat="$3"; shift 3
+  local miss; miss="$(missing_file "$@")" && { fail "$id $desc (파일 없음: $miss)"; return; }
   if grep -qsE "$pat" "$@" 2>/dev/null; then fail "$id $desc"; else pass "$id $desc"; fi
 }
 
@@ -79,8 +87,17 @@ expect_any "INV8" "worktree/백그라운드 금지 (orchestrator-rules.md)" \
 # INV9: gemini 백엔드 = agy cli, 그리고 backends.json의 핀이 문서 사본들과 일치
 # 모델명을 스크립트에 굽지 않는다 — 세대가 바뀔 때마다 이 검사가 썩던 자리(2026-08-01).
 # backends.json이 정본이고, 나머지는 그 값을 따라와야 한다는 *관계*를 검사한다.
-expect_any "INV9" "backends.json command agy" '"command": "agy"' "$ROOT/_shared/backends.json"
-INV9_PIN=$(sed -n '/"gemini": {/,/^    }/p' "$ROOT/_shared/backends.json" 2>/dev/null \
+# 읽는 설정은 유효 설정(기본 + _local/backends.override.json 병합, backends_effective.py) —
+# python3이 없으면 기본 파일만 본다.
+INV9_SRC="$ROOT/_shared/backends.json"; INV9_TMP=""
+if command -v python3 >/dev/null 2>&1 && [ -f "$ROOT/_shared/adapters/backends_effective.py" ]; then
+  INV9_TMP="$(mktemp)"
+  if python3 "$ROOT/_shared/adapters/backends_effective.py" --root "$ROOT" >"$INV9_TMP" 2>/dev/null; then
+    INV9_SRC="$INV9_TMP"
+  fi
+fi
+expect_any "INV9" "backends.json command agy" '"command": "agy"' "$INV9_SRC"
+INV9_PIN=$(sed -n '/"gemini": {/,/^    }/p' "$INV9_SRC" 2>/dev/null \
   | sed -n 's/.*"model": "\(gemini-[^"]*\)".*/\1/p' | head -1)
 if [ -z "$INV9_PIN" ]; then
   fail "INV9 backends.json에서 gemini 모델 핀을 읽지 못함"
@@ -88,12 +105,31 @@ else
   expect_all "INV9" "gemini 핀($INV9_PIN)이 routing.md·task-folder.md와 일치" "$INV9_PIN" \
     "$ROOT/_shared/routing.md" "$ROOT/_templates/task-folder.md"
   # 폐기 세대가 활성 기본값으로 되살아나지 않았는지(잔여 언급은 '구세대'/'폐기' 문맥에서만 허용)
-  INV9_STALE=$(grep -nE 'gemini-3\.1-pro-high' "$ROOT/_shared/backends.json" 2>/dev/null)
+  INV9_STALE=$(grep -nE 'gemini-3\.1-pro-high' "$INV9_SRC" 2>/dev/null)
   if [ -z "$INV9_STALE" ]; then pass "INV9 backends.json에 구세대 핀 잔존 없음"; else fail "INV9 backends.json에 구세대 핀 잔존"; fi
 fi
+[ -n "$INV9_TMP" ] && rm -f "$INV9_TMP"
 
 # INV15: 승인 게이트가 문서 규약이 아니라 코드로 강제됨 (2026-08-01, D14)
-expect_any "INV15" "승인 게이트 판정기 존재" 'workers_approved' "$ROOT/_shared/hooks/approval_gate.py"
+# 키워드 존재가 아니라 *행동*을 검사한다: 임시 task 폴더에서 미승인 task.md는 비0으로 거부되고,
+# 승인 task.md는 0으로 허용되는지. (CLI 모드는 원장에 아무것도 쓰지 않는다.)
+INV15_GATE="$ROOT/_shared/hooks/approval_gate.py"
+if command -v python3 >/dev/null 2>&1 && [ -f "$INV15_GATE" ]; then
+  INV15_TMP="$(mktemp -d)"
+  mkdir -p "$INV15_TMP/tasks/inv15/workers/gemini"
+  INV15_BRIEF="$INV15_TMP/tasks/inv15/workers/gemini/brief.md"; : >"$INV15_BRIEF"
+  printf 'workers_approved: []\nmax_worker_calls: 6\n' >"$INV15_TMP/tasks/inv15/task.md"
+  if python3 "$INV15_GATE" --role gemini --brief "$INV15_BRIEF" >/dev/null 2>&1; then
+    fail "INV15 미승인 task에서 게이트가 거부하지 않음"
+  else pass "INV15 미승인 task 거부(비0)"; fi
+  printf 'workers_approved:\n  - worker: gemini\nmax_worker_calls: 6\n' >"$INV15_TMP/tasks/inv15/task.md"
+  if python3 "$INV15_GATE" --role gemini --brief "$INV15_BRIEF" >/dev/null 2>&1; then
+    pass "INV15 승인 task 허용(0)"
+  else fail "INV15 승인 task를 게이트가 거부함"; fi
+  rm -rf "$INV15_TMP"
+else
+  fail "INV15 승인 게이트 행동 검사 불가(python3 또는 $INV15_GATE 없음)"
+fi
 expect_any "INV15" "디스패처가 게이트를 호출" 'approval_gate\.py' "$ROOT/_shared/adapters/call_worker.sh"
 
 # INV10: 폐기 브리지 호출형 mcp__gemini__gemini_* 활성호출 없어야
