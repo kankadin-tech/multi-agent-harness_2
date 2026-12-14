@@ -14,6 +14,15 @@
       "author": {
         "name": "netwaif"
       }
+    },
+    {
+      "name": "mah",
+      "description": "file-as-memory 멀티에이전트 하네스 v4(Claude 전용). 규칙·코드는 플러그인 1벌, 프로젝트에는 tasks/·_local/·.harness/manifest.json만. 승인·완료 게이트(hook), 외부 CLI 디스패처(mah call), 볼트 export(mah export). 하네스 루트가 아닌 프로젝트에서는 no-op.",
+      "version": "4.0.0",
+      "source": "./plugins/mah",
+      "author": {
+        "name": "netwaif"
+      }
     }
   ]
 }

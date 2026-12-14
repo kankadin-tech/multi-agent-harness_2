@@ -20,6 +20,14 @@ for t in "$HERE"/dispatcher/test_*.sh; do
   bash "$t" || fail=1
 done
 
+echo
+echo "== mah plugin tests (runtime · docs) =="
+for t in "$HERE"/mah_runtime/test_*.py "$HERE"/mah_docs/test_*.py; do
+  [ -f "$t" ] || continue
+  echo "-- $(basename "$(dirname "$t")")/$(basename "$t")"
+  python3 "$t" || fail=1
+done
+
 REPO="$(cd "$HERE/.." && pwd)"
 echo
 echo "== system invariants (정본 루트) =="

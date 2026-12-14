@@ -1,0 +1,81 @@
+{
+  "schema_version": "1",
+  "flavor": "claude",
+  "_comment": "플러그인 기본 설정. 설치본별 차이는 <root>/_local/backends.override.json(JSON merge-patch)에 둔다. claude-main 모델은 사용자 환경변수 CLAUDE_CODE_SUBAGENT_MODEL이 정하므로 여기에 모델 ID를 두지 않는다. gemini 모델명은 worker의 model 키 한 곳에만 두고 args_template에서는 @model 자리표시를 쓴다(디스패처가 치환, 폴백은 자기 model로).",
+  "workers": {
+    "claude-main": {
+      "model": "host-default",
+      "call_type": "native",
+      "native": { "subagent_type": "mah:claude-main", "prompt_source": "brief" },
+      "approval_class": "worker",
+      "result_capture": "orchestrator"
+    },
+    "codex-main": {
+      "model": "codex-default",
+      "call_type": "cli",
+      "brief_mode": "stdin",
+      "timeout": 900,
+      "approval_class": "worker",
+      "result_capture": "envelope",
+      "cwd_policy": "task_dir",
+      "cli": {
+        "command": "codex",
+        "args_template": ["exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-"],
+        "non_interactive": { "stdin": "brief", "no_tty": true, "on_permission_prompt": "fail" }
+      },
+      "fallbacks": []
+    },
+    "codex-critic": {
+      "model": "codex-default",
+      "call_type": "cli",
+      "brief_mode": "stdin",
+      "timeout": 900,
+      "approval_class": "worker",
+      "result_capture": "envelope",
+      "cwd_policy": "task_dir",
+      "cli": {
+        "command": "codex",
+        "args_template": ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "-"],
+        "non_interactive": { "stdin": "brief", "no_tty": true, "on_permission_prompt": "fail" }
+      },
+      "fallbacks": []
+    },
+    "gemini": {
+      "model": "gemini-4-neon-xhigh",
+      "call_type": "cli",
+      "brief_mode": "content",
+      "cli": {
+        "command": "agy",
+        "args_template": ["--model", "@model", "--prompt", "@brief_content"],
+        "non_interactive": { "stdin": "/dev/null", "no_tty": true, "on_permission_prompt": "fail" }
+      },
+      "cwd_policy": "isolated_tmp",
+      "write_policy": "none",
+      "approval_class": "worker",
+      "result_capture": "envelope",
+      "timeout": 900,
+      "fallbacks": [
+        {
+          "model": "gemini-4-neon-high", "call_type": "cli", "brief_mode": "content", "timeout": 900,
+          "approval_class": "worker", "result_capture": "envelope",
+          "cwd_policy": "isolated_tmp", "write_policy": "none",
+          "cli": {
+            "command": "agy",
+            "args_template": ["--model", "@model", "--prompt", "@brief_content"],
+            "non_interactive": { "stdin": "/dev/null", "no_tty": true, "on_permission_prompt": "fail" }
+          }
+        },
+        {
+          "model": "gemini-api-flash-latest", "call_type": "api", "timeout": 300,
+          "approval_class": "worker", "result_capture": "envelope",
+          "api": { "ref": "libexec/gemini_api.sh", "required_env": ["GEMINI_API_KEY"],
+                   "brief_pass": "arg1", "retry": { "max": 2, "backoff_s": 2 } }
+        }
+      ]
+    }
+  },
+  "policy": {
+    "budget": { "default_max_worker_calls": 6 },
+    "completion": { "require_verification": true, "audit_roles": [] }
+  }
+}
