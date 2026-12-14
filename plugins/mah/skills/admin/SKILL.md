@@ -22,10 +22,14 @@ mah init [--target D] [--allow-nested] [--dry-run]
 ```
 
 - 만드는 것: `tasks/`, `_local/`(`backends.override.json`·`learnings.md`·`vault.config` 스캐폴드),
-  `.harness/manifest.json`(루트 마커), `CLAUDE.md`에 관리 블록 삽입. 기존 `CLAUDE.md` 내용은 보존하고
-  블록만 덧붙인다(마커 `<!-- mah:start … -->`/`<!-- mah:end -->`, 멱등).
-- 조상이나 후손 폴더에 이미 하네스 루트가 있으면 거부한다. 루트가 겹치면 현재 폴더에서 위로 가장
-  가까운 루트만 유효하기 때문에, 의도한 중첩일 때만 `--allow-nested`로 넘긴다.
+  `.harness/manifest.json`(루트 마커), `CLAUDE.md`에 관리 블록 삽입. 기존 `CLAUDE.md` 내용은 바이트
+  그대로 두고 블록만 끝에 덧붙인다(마커 `<!-- mah:start … -->`/`<!-- mah:end -->`). 블록이 이미 있으면
+  그 구간만 정본으로 교체하고, 마커가 한쪽만 있으면 손상으로 보고 건드리지 않는다. 이미 있는 파일은
+  덮어쓰지 않으므로 두 번 실행해도 같다(두 번째는 "변경 없음").
+- 대상이 레거시 설치본(`_shared/backends.json`)이면 거부하고 `mah migrate`를 안내한다.
+- 조상이나 후손 폴더(깊이 4까지)에 이미 하네스가 있으면 거부하고 경로를 보여 준다. 루트가 겹치면 현재
+  폴더에서 위로 가장 가까운 루트만 유효하기 때문에, 의도한 중첩일 때만 `--allow-nested`로 넘긴다
+  (manifest `nested: true`).
 - 설치 후: `mah doctor` → 아래 "모델 핀" 설정 → 워커 백엔드를 쓰는 프로젝트면 `mah config validate`.
 
 ## mah migrate — 레거시 풀 설치본 → 얇은 설치
@@ -34,39 +38,58 @@ mah init [--target D] [--allow-nested] [--dry-run]
 mah migrate [--target D] [--execute]
 ```
 
-- 기본은 dry-run. 무엇을 옮기고 무엇을 남길지 목록으로 보여 준다. 사용자가 확인하면 `--execute`.
-- 실행 전 백업을 `~/.claude/multi-agent-harness/backups/`에 만든다.
-- 레거시 시스템 파일(규칙 문서·어댑터·hooks·템플릿·에이전트 정의)은 **삭제하지 않고** `_local/legacy/`로
-  옮긴다. `tasks/`와 `_local/`의 사용자 데이터는 그대로다.
-- 레거시 `CLAUDE.md`의 규칙 본문은 관리 블록으로 교체된다. 사용자가 손으로 덧붙인 내용은 보존된다.
-- 프로젝트 고유 설정(gemini 핀·timeout·커스텀 role 등 레거시 `backends.json`에서 바꿨던 값)은
-  `_local/backends.override.json`으로 옮겨진다. 결과는 `mah config show`로 확인한다.
-- **Codex 하네스와 같은 루트를 쓰는 동거 프로젝트**: `_shared/`·`_templates/`·`AGENTS.md`·`.codex/`는
-  그대로 둔다(Codex 측이 계속 읽는다). 이 경우 기존 `_shared/backends.json`이 플러그인 기본값 자리를
-  대신하므로, 유효 설정은 역시 `mah config show`로 본다.
+- 기본은 dry-run. 조치 표(대상 → 조치 → 목적지)·동거 여부·이월될 커스텀 role·기본 role 값 차이·중첩
+  경고·백업 위치를 보여 준다. 사용자가 확인하면 `--execute`.
+- 실행 전 이번 이전이 건드릴 파일 전부를 `~/.claude/multi-agent-harness/backups/<루트 슬러그>-<시각>/`에
+  복사한다(위치는 환경변수 `MAH_BACKUP_DIR`로 바꿀 수 있다). 중간에 실패하면 이미 한 조치를 되돌리고
+  비0으로 끝난다 — 반쯤 이전된 상태를 남기지 않는다.
+- 레거시 시스템 파일(`_shared/`·`_templates/`·`.claude/agents/claude-main.md`·README 등 생성기가 깔았던
+  루트 파일)은 **삭제하지 않고** `_local/legacy/`로 옮긴다. `tasks/`와 `_local/`의 기존 파일은 그대로다.
+- `CLAUDE.md`: 원본을 `_local/legacy/CLAUDE.md`에 보존하고, 새 파일은 관리 블록 + 원본에 있던 다른 마커
+  블록(`<!-- knot:start -->` 같은 것)만으로 만든다. 그 밖의 본문(레거시 규칙 전문)은 옮기지 않으므로,
+  **손으로 덧붙인 내용이 있었다면 `_local/legacy/CLAUDE.md`에서 직접 옮긴다**. `CLAUDE.local.md`는 건드리지 않는다.
+- `.claude/settings.json`: `_shared/hooks/` 게이트 핸들러만 제거하고 다른 hook·`permissions` 등은 보존한다.
+  `audit_gate.py` 배선이 있었으면 `_local/backends.override.json`에 `policy.completion.audit_roles`
+  (`codex-critic`·`codex-main`)를 넣어 "done 전에 codex 감사 필수" 정책을 플러그인 완료 게이트로 잇는다.
+- 설정 이월: 레거시 `_shared/backends.json`의 role 중 플러그인 기본에 **없는 커스텀 role만**
+  `_local/backends.override.json`으로 자동 이월한다. 기본 role(gemini 핀·timeout 등)의 값 차이는 낡은 핀을
+  딸려 보내지 않기 위해 **보고 표로만** 내므로, 필요한 것만 사용자가 override에 옮긴다.
+  `_shared/learnings.md`는 `_local/learnings.md` 끝에 덧붙이고, `_shared/vault.config`는 `_local/vault.config`가
+  스캐폴드 상태일 때만 이월한다. `.mcp.json`은 codex 서버만 있을 때 legacy로 옮긴다(v4는 codex를 CLI로 부른다).
+  결과는 `mah config show`로 확인한다.
+- **Codex 하네스와 같은 루트를 쓰는 동거 프로젝트**(`AGENTS.md` 또는 `.codex/`가 있음): `_shared/`·
+  `_templates/`·`AGENTS.md`·`.codex/`·`.mcp.json`은 바이트 그대로 둔다(Codex 측이 계속 읽는다). 이 경우
+  manifest가 `config_base: shared`가 되어 기존 `_shared/backends.json`이 플러그인 기본값 자리를 대신하므로,
+  유효 설정은 역시 `mah config show`로 본다.
+- 조상·후손에 다른 하네스가 있어도 거부하지 않고 `nested: true`로 표시만 한다(중첩 정리는 별개).
 - 실행 후 `mah doctor`로 확인하고, 문제가 있으면 `mah rollback`.
 
 ## mah rollback — 되돌리기
 
 ```bash
-mah rollback [--target D]
+mah rollback [--target D] [--backup <경로>] [--execute]
 ```
 
-가장 최근 백업(`~/.claude/multi-agent-harness/backups/`)으로 되돌린다. 되돌리기 전에 어느 백업을
-쓸지 사용자에게 보여 준다. `migrate --execute` 이후 만든 `tasks/` 산출물은 백업에 없으므로, 되돌리기
-전에 그 사실을 알린다.
+기본은 dry-run으로 어느 백업을 쓰고 무엇을 되돌릴지 보여 준다. 사용자가 확인하면 `--execute`.
+가장 최근 백업(또는 `--backup`으로 지정한 백업)의 `backup.json`대로 이동한 것을 되돌리고 다시 쓴 파일을
+복원하며 이전이 만든 파일(`.harness/manifest.json`, 스캐폴드 그대로인 `_local/` 파일)을 지운다.
+이전 뒤 사용자가 바꾼 `_local/learnings.md`·override와 `tasks/`(이전 뒤 만든 task 포함)는 보존하고
+보고한다. 백업의 원 루트가 대상과 다르면 거부하고, 백업 폴더 자체는 지우지 않는다.
 
 ## mah doctor — 점검
 
 ```bash
-mah doctor [--target D] [--tasks] [--scan DIR]
+mah doctor [--target D] [--scan DIR] [--json]
 ```
 
-- 기본: 루트 마커·관리 블록 정본 일치·`_local/` 스캐폴드·플러그인 버전·유효 설정 유효성·워커 CLI
-  가용(codex·agy)·hook 배선을 본다. FAIL이 있으면 워커 호출이 조용히 실패하므로 해소 전에는 작업을
-  시작하지 않는다.
-- `--tasks`: `tasks/*/task.md`의 status↔log 불일치, `[VERIFICATION]` 없는 `done`, 예산 초과 흔적을 본다.
-- `--scan DIR`: DIR 아래의 모든 하네스 루트(레거시 포함)를 찾아 상태를 표로 낸다. 이전 대상을 고를 때 쓴다.
+- 기본(읽기 전용): manifest 유효성·관리 블록 정본 일치·`_local/` 스캐폴드·유효 설정 유효성·워커 CLI
+  존재(`codex`·`agy` — 없으면 WARN, 실행은 하지 않는다)·레거시 배선 잔재(프로젝트 `.claude/settings.json`에
+  `_shared/hooks/` 게이트가 남아 플러그인 hook과 이중 판정될 상태 → FAIL)·조상·후손 중첩(WARN)·플러그인
+  `hooks/hooks.json`·`CLAUDE_CODE_SUBAGENT_MODEL` 유무(없으면 INFO)를 줄마다 `PASS|WARN|FAIL|INFO`로 낸다.
+  FAIL이 있으면 exit 1이고 워커 호출이 조용히 실패하므로 해소 전에는 작업을 시작하지 않는다.
+- `--scan DIR`: DIR 아래(깊이 6)의 v4 루트와 레거시 설치본을 찾아 경로·종류·동거 여부·레거시 버전·task 수·
+  최근 task 수정일·중첩 부모를 표로 낸다. 이전 대상을 고를 때 쓴다.
+- `--json`: 결과를 JSON 배열로.
 - 세션 시작·플러그인 갱신 직후·백엔드 이상 시에 돌린다.
 
 ## 모델 핀 — 설정과 실측
@@ -86,7 +109,8 @@ mah doctor [--target D] [--tasks] [--scan DIR]
   **이 호출 1회는 유료다.** 실측 결과가 설정값과 다르면 그 환경에서 쓸 수 있는 최상위 모델로 낮추고
   사용자에게 보고한다.
 - **codex 워커**: 사용자 `~/.codex/config.toml`의 `model`·`model_reasoning_effort`가 정본. 하네스에 핀하지 않는다.
-- **gemini 워커**: `_local/backends.override.json`에 핀을 둔다. `agy models`로 가용 목록을 대조해
+- **gemini 워커**: 플러그인 기본값(`config/backends.json`)에 핀이 있다. 프로젝트별로 바꾸려면
+  `_local/backends.override.json`의 `workers.gemini.model`로 덮는다. `agy models`로 가용 목록을 대조해
   최신 세대·최상위 티어인지 확인하고 `mah config validate`로 마무리한다.
 - 점검 주기와 티어 판단 기준은 `mah:orchestrate`의 `references/model-policy.md`.
 

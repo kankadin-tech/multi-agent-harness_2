@@ -40,7 +40,8 @@ Orchestrator (이 세션 — 판단·분해·brief·검증·기록)
 
 ## 3. 세션 시작 점검
 
-SessionStart hook이 루트·플러그인 상태를 안내한다. 그 위에 Orchestrator가 확인할 것:
+SessionStart hook이 루트 경로·manifest 문제(있으면 워커 호출 거부 경고)·`mah` CLI 경로를 안내한다.
+그 위에 Orchestrator가 확인할 것:
 
 1. 인터랙티브 세션인가(§1). 아니면 중단.
 2. `mah root`가 의도한 폴더를 가리키는가. 중첩 루트 경고가 나오면 사용자에게 알린다.
@@ -89,8 +90,8 @@ SessionStart hook이 루트·플러그인 상태를 안내한다. 그 위에 Orc
 8. **검증** — `result.md`의 Verification Checklist를 실행하고 `log.md`에 `[VERIFICATION]`(§10).
    미통과면 같은 워커 폴더에 `brief-fix.md`/`result-fix.md`로 재호출한다.
 9. **완료** — `task.md`를 `status: done`으로 바꾸고 `log.md`에 `[COMPLETE]`. 완료 hook은 `[VERIFICATION]`이
-   없으면(정책에 감사 role이 지정된 프로젝트는 그 role의 result도 없으면) 거부한다 — 거부되면 검증을
-   먼저 기록한다.
+   없으면(`_local/backends.override.json`의 `policy.completion.audit_roles`에 감사 role이 지정된 프로젝트는
+   그 role의 result도 없으면) 거부한다 — 거부되면 검증을 먼저 기록한다.
 10. **교훈·export** — 재사용 교훈은 `_local/learnings.md`에, 볼트 전송은 `mah export <task>`(§12).
 
 ## 6. 라우팅 — 슬롯 트리 · 최소 set · 토폴로지
@@ -126,12 +127,12 @@ Supervisor 계층·재귀 위임·호스트 dynamic workflow·agent teams는 쓰
 | 경로 | 워커 | 방법 |
 |---|---|---|
 | 네이티브 | claude-main | Agent 도구: `subagent_type: mah:claude-main`, `prompt` = brief 전문, `description` 짧게. 격리가 필요하고 cwd가 git이면 `isolation: worktree`. `model`은 지정하지 않는다 |
-| 외부 CLI | codex-main · codex-critic · gemini | `mah call <role> tasks/<task>/workers/<role>/brief.md` → JSON envelope(`stdout`·`exit_code`·`stderr_sanitized`·폴백 정보) |
+| 외부 CLI | codex-main · codex-critic · gemini | `mah call <role> tasks/<task>/workers/<role>/brief.md` → JSON envelope(`status`·`exit_code`·`backend`·`model`·`duration_s`·`stdout`·`stderr_sanitized`·`fallback_used`) |
 
 - 승인 판정과 호출 원장(`tasks/<task>/workers/.calls.log`) 기록은 게이트·디스패처가 자동으로 한다.
   Orchestrator는 사람이 읽을 기록으로 `log.md`에 `[WORKER_CALL]`을 계속 남긴다.
-- 워커 CLI(codex·agy)를 셸에서 직접 실행하면 hook이 거부한다. 거부되면 `mah call`로 바꾼다.
-  원장·게이트를 건너뛰어 감사가 끊기기 때문이다.
+- 워커 CLI(codex·agy)를 셸에서 직접 실행하거나 codex MCP 도구(`mcp__codex__*`)를 직접 부르면 hook이
+  거부한다. 거부되면 `mah call`로 바꾼다. 원장·게이트를 건너뛰어 감사가 끊기기 때문이다.
 - 네이티브 서브에이전트 중 **read-only 탐색**(Explore 등)은 승인 없이 쓴다. 산출물을 만드는 위임은
   `mah:claude-main`으로만 한다 — 다른 서브에이전트로 만들면 brief·result·원장이 비어 추적이 끊긴다.
 - 결과 기록: 네이티브는 반환 텍스트를, 외부는 envelope의 `stdout`을 `result.md`에 그대로 넣는다.

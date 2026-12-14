@@ -23,6 +23,7 @@ OVERRIDE_REL = Path("_local") / "backends.override.json"
 DEFAULT_POLICY = {
     "budget": {"default_max_worker_calls": 6},
     "completion": {"require_verification": True, "audit_roles": []},
+    "gate": {"blocked_mcp_prefixes": ["mcp__codex__"]},
 }
 CALL_TYPES = ("native", "mcp", "cli", "api")
 
@@ -147,6 +148,13 @@ def validate(cfg: dict) -> list[str]:
         roles = comp.get("audit_roles", [])
         if not isinstance(roles, list) or not all(isinstance(r, str) for r in roles):
             errors.append("policy.completion.audit_roles: 문자열 배열이어야 함")
+    gate = pol.get("gate", {})
+    if not isinstance(gate, dict):
+        errors.append("policy.gate: 객체여야 함")
+    else:
+        prefixes = gate.get("blocked_mcp_prefixes", [])
+        if not isinstance(prefixes, list) or not all(isinstance(p, str) and p for p in prefixes):
+            errors.append("policy.gate.blocked_mcp_prefixes: 비어 있지 않은 문자열의 배열이어야 함")
     return errors
 
 

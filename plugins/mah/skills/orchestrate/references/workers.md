@@ -13,8 +13,9 @@ sandbox·cwd·timeout·모델 핀 같은 **실행 파라미터 값은 이 문서
 
 두 경로 모두 승인 게이트를 지난다 — Agent 호출은 PreToolUse hook이, `mah call`은 디스패처 진입부가
 `task.md`의 `workers_approved`·`max_worker_calls`를 판정한다. 통과한 호출은 디스패처·게이트가
-`tasks/<task>/workers/.calls.log`(호출 원장)에 자동 기록한다. 워커 CLI(codex·agy)를 셸에서 직접 치면
-hook이 거부한다 — 원장·게이트를 건너뛰기 때문이다. 거부되면 `mah call`로 바꾼다.
+`tasks/<task>/workers/.calls.log`(호출 원장)에 자동 기록한다. 워커 CLI(codex·agy)를 셸에서 직접 치거나
+codex MCP 도구(`mcp__codex__*`)를 직접 부르면 hook이 거부한다 — 원장·게이트를 건너뛰기 때문이다.
+거부되면 `mah call`로 바꾼다.
 
 ## claude-main (strategist)
 

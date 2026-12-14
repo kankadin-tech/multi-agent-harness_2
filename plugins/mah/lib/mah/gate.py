@@ -461,7 +461,18 @@ def judge_hook(root: Path, cfg: dict, payload: dict) -> tuple[str | None, str | 
 
     role = role_from_tool(cfg, tool_name, tool_input)
     if role is None:
-        return None, warn
+        # 어느 role에도 매핑되지 않는 워커 MCP 도구(기본 설정 루트의 mcp__codex__*) — 승인·예산·원장을 우회하므로 거부.
+        prefixes = configmod.policy(cfg)["gate"].get("blocked_mcp_prefixes") or []
+        hit = next((p for p in prefixes if isinstance(p, str) and tool_name.startswith(p)), None)
+        if hit is None:
+            return None, warn
+        if skip:
+            return None, f"승인 게이트: 경고 — 워커 MCP 직접 호출({tool_name})을 {SKIP_ENV}=1 로 통과시킵니다."
+        return (
+            f"워커 MCP 직접 호출 감지({tool_name}, 차단 접두 {hit}). 워커는 디스패처를 쓰라 — "
+            "`mah call <role> tasks/<task>/workers/<role>/brief.md`. "
+            "직접 호출은 승인·예산·원장 기록을 모두 우회한다."
+        ), warn
     if skip:
         return None, f"승인 게이트: 경고 — '{role}' 워커 호출을 {SKIP_ENV}=1 로 통과시킵니다."
 

@@ -34,7 +34,8 @@ if [[ -z "$HARNESS_ROOT" ]]; then
 fi
 # vault.config: _local/ 우선(플러그인 설치본), _shared/(Codex와 동거하는 루트) 차선.
 CFG="$HARNESS_ROOT/_local/vault.config"
-[[ -f "$CFG" ]] || CFG="$HARNESS_ROOT/_shared/vault.config"
+# _local 쪽이 주석뿐인 스캐폴드면(키=값 줄 없음) _shared 쪽을 가리지 않게 차선으로 넘긴다.
+{ [[ -f "$CFG" ]] && grep -qE '^[[:space:]]*[A-Za-z_]+=' "$CFG"; } || CFG="$HARNESS_ROOT/_shared/vault.config"
 # 기본 볼트: $HOME 기반(머신 이식성·하드코딩 사용자명 회피). 폴더별로 vault.config 에서 변경.
 DEFAULT_VAULT="$HOME/vaults/knot"
 # 선행 ~ / $HOME 확장(config·플래그 값에 적용; eval 미사용)

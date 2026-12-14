@@ -21,8 +21,8 @@ for t in "$HERE"/dispatcher/test_*.sh; do
 done
 
 echo
-echo "== mah plugin tests (runtime · docs) =="
-for t in "$HERE"/mah_runtime/test_*.py "$HERE"/mah_docs/test_*.py; do
+echo "== mah plugin tests (runtime · admin · docs) =="
+for t in "$HERE"/mah_runtime/test_*.py "$HERE"/mah_admin/test_*.py "$HERE"/mah_docs/test_*.py; do
   [ -f "$t" ] || continue
   echo "-- $(basename "$(dirname "$t")")/$(basename "$t")"
   python3 "$t" || fail=1

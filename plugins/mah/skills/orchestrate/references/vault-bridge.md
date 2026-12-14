@@ -49,10 +49,12 @@ export 실패가 task 완료를 막지 않는다. 성공하면 `log.md`에 `[DEC
   → type=notes, domain=co-work로 트리아지돼 기존 `/inbox`·`/ingest` 그대로 동작.
   절대경로·`..` 금지(볼트 밖 탈출 차단).
 - **기본 도메인**: `_local/vault.config`의 `domain=`이 `--domain` 누락 시 안전망.
-- 볼트에 해당 도메인 폴더가 없으면 export가 거부된다 — 볼트 폴더를 만들지 않으므로(무수정)
+- 목적지가 `inbox/notes/<도메인>`이면 볼트에 `inbox/notes/`가 있을 때 그 도메인 폴더를 만든다(ingest가 비운
+  도메인 폴더를 정리하기 때문). 그 밖의 경로(`--inbox-dir`로 지정한 것 등)는 없으면 거부된다 —
   `mkdir -p` 후 재실행.
 
-프로젝트마다 다른 볼트·목적지를 쓰려면 `_local/vault.config`만 고친다.
+프로젝트마다 다른 볼트·목적지를 쓰려면 `_local/vault.config`만 고친다(없으면 동거 루트의
+`_shared/vault.config`를 차선으로 읽는다).
 
 ## 떨어지는 파일
 
@@ -71,7 +73,7 @@ export 실패가 task 완료를 막지 않는다. 성공하면 `log.md`에 `[DEC
 - `copy`: 볼트 규약대로 분류 복사 + Obsidian 임베드·링크
   - 이미지(png/jpg/svg…) → 노트와 같은 폴더에 복사, `![[..]]` 임베드. 이미지는 볼트 `.gitignore`에
     보통 미포함이라 git 추적될 수 있다 — 원치 않으면 기본 `ref`
-  - PDF·오피스 문서(pdf/docx/pptx/xlsx) → `inbox/papers/<도메인>/`에 복사(볼트 PDF 홈), `[[..]]` 링크.
+  - PDF·오피스 문서(pdf/docx/pptx/xlsx) → `inbox/papers/_misc/`에 복사(볼트 PDF 홈), `[[..]]` 링크.
     그 폴더가 없으면 볼트 폴더를 만들지 않고 경로 참조로 폴백
   - 텍스트·기타(md/csv/json…) → 복사하지 않고 경로 참조
 

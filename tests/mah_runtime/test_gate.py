@@ -220,10 +220,24 @@ def test_a6(tmp: Path) -> None:
     make_task(root, "t3", "workers_approved:\n  - worker: claude-main\n")
     r = approval(root, {**agent("mah:claude-main", "tasks/t3/x", root), "agent_id": "ag-1"})
     check("서브에이전트 안 승인 호출 → 허용", is_silent(r), r.stdout)
-    # 설정 생략 시 기본 플러그인 설정에는 MCP 항목이 없다 → codex MCP 도구는 무판정
+    # 설정 생략 시 기본 플러그인 설정에는 MCP role이 없다 → policy.gate.blocked_mcp_prefixes(mcp__codex__)로 거부
     (root / "_local" / "backends.override.json").unlink()
-    r = approval(root, mcp({"prompt": "tasks/t2 구현"}))
-    check("플러그인 기본 설정(MCP 없음)에서는 mcp__codex__codex 무판정", is_silent(r), r.stdout)
+    r = approval(root, mcp({"prompt": "tasks/t1 구현", "cwd": str(root / "tasks/t1")}))
+    check("기본 설정(MCP role 없음) + mcp__codex__codex 직접 호출 → 거부(승인된 task여도)", is_deny(r, "mah call"), r.stdout)
+    r = approval(root, {"tool_name": "mcp__codex__review", "tool_input": {}, "cwd": str(root)})
+    check("같은 접두의 다른 도구(mcp__codex__review)도 거부", is_deny(r, "mcp__codex__"), r.stdout)
+    r = approval(root, {"tool_name": "mcp__other__tool", "tool_input": {"prompt": "tasks/t1"}, "cwd": str(root)})
+    check("접두 불일치 MCP 도구(mcp__other__tool) → 무판정 유지", is_silent(r), r.stdout)
+    r = approval(root, mcp({"prompt": "x"}), env={"MULTIAGENT_SKIP_APPROVAL_GATE": "1"})
+    check("MULTIAGENT_SKIP_APPROVAL_GATE=1 → 통과 + stderr 경고", is_silent(r) and "MCP" in r.stderr, r.stdout + r.stderr)
+    (root / "_local" / "backends.override.json").write_text(json.dumps({"policy": {"gate": {"blocked_mcp_prefixes": []}}}), encoding="utf-8")
+    r = approval(root, mcp({"prompt": "x"}))
+    check("override로 blocked_mcp_prefixes=[] → 무판정(양성 대조)", is_silent(r), r.stdout)
+    (root / "_local" / "backends.override.json").write_text(json.dumps(MCP_CFG), encoding="utf-8")
+    r = approval(root, mcp({"prompt": "tasks/t1 구현", "cwd": str(root / "tasks/t1")}))
+    check("유효 설정이 도구를 role에 매핑하면(동거 루트형) 접두 차단 대신 기존 role 판정 → 허용", is_silent(r), r.stdout)
+    check("policy.gate 타입 검사", gate.configmod.validate({"workers": {"g": {"call_type": "cli", "model": "m", "cli": {"command": "agy", "args_template": []}}},
+                                                        "policy": {"gate": {"blocked_mcp_prefixes": "mcp__codex__"}}}) != [])
 
 
 def main() -> int:

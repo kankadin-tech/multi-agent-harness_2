@@ -76,6 +76,7 @@
   },
   "policy": {
     "budget": { "default_max_worker_calls": 6 },
-    "completion": { "require_verification": true, "audit_roles": [] }
+    "completion": { "require_verification": true, "audit_roles": [] },
+    "gate": { "blocked_mcp_prefixes": ["mcp__codex__"] }
   }
 }
