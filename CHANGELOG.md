@@ -5,6 +5,42 @@
 (정본: `generator/templates/{claude,codex}/CHANGELOG.md`)를 참조한다.
 형식은 [Keep a Changelog](https://keepachangelog.com/), 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
 
+## [4.0.0] - 2026-12-14
+
+### Added
+- **새 플러그인 `mah` (Claude Code 전용)** — 규칙과 코드를 플러그인 한 벌에만 둔다. 프로젝트에는
+  `tasks/`, `_local/`, `.harness/manifest.json`, `CLAUDE.md` 관리 블록(28줄)만 남는다. 종전에는
+  설치할 때마다 규칙 문서·어댑터·hook을 폴더에 복사해서 설치본마다 버전이 달라지고 현장에서 고친
+  내용이 정본으로 돌아오지 않았다.
+- **hook이 규칙을 강제한다** — 승인되지 않은 워커 호출, 예산 초과, 워커 CLI·MCP 직접 호출을
+  거부한다. `log.md`에 `[VERIFICATION]`이 없으면 `status: done`으로 닫을 수 없고, `log.md`의 기존
+  줄은 고치거나 지울 수 없다. 하네스 루트가 아닌 폴더에서는 python을 띄우지 않고 바로 통과한다
+  (호출당 약 2ms).
+- **명령 `mah`** — `init`(새 설치), `migrate`(레거시 설치본 이전, 기본 dry-run), `rollback`,
+  `doctor`(점검, `--scan`으로 설치본 목록), `call`(외부 워커 호출), `task new`, `config show|validate`,
+  `export`.
+- **스킬 `mah:orchestrate`·`mah:admin`** — 오케스트레이션 규칙은 필요할 때만 로드된다. 본문 235줄에
+  세부는 references 10개로 나눴다.
+- **삭제 없는 이전** — `mah migrate`는 레거시 시스템 파일을 지우지 않고 `_local/legacy/`로 옮기고
+  백업을 남긴다. Codex 하네스가 같은 폴더를 쓰는 경우 `_shared/`·`_templates/`·`AGENTS.md`·`.codex/`·
+  `.mcp.json`은 한 바이트도 바꾸지 않는다.
+- **워커 모델 핀 단일화** — Claude 워커 모델은 사용자 설정의 환경변수
+  `CLAUDE_CODE_SUBAGENT_MODEL` 한 곳에서 정한다. 에이전트 정의와 문서에는 모델 ID를 두지 않는다.
+
+### Fixed
+레거시 런타임(`_shared/`, `multi-agent-starter`의 claude 템플릿 포함)의 결함을 고쳤다.
+- 승인 게이트가 한글·공백·특수문자가 든 작업 폴더를 찾지 못하던 문제(현장 패치를 정본에 반영).
+- 게이트가 허용할 때 `allow`를 내보내 권한 확인까지 건너뛰게 하던 문제. 이제 허용이면 아무것도
+  출력하지 않는다.
+- 디스패처 경로를 따옴표로 감싸면 게이트가 워커 호출로 인식하지 못하던 문제.
+- 워커가 빈 출력으로 끝나도 성공으로 처리하던 문제. 이제 오류로 보고 폴백으로 넘어간다.
+- 디스패처가 임시 파일을 남기던 문제, git 저장소가 아닌 폴더에서 codex CLI 폴백이 바로 죽던 문제.
+- 불변식 검사가 대상 파일이 없을 때 통과로 판정하던 문제.
+
+### Changed
+- `multi-agent-starter` 플러그인은 유지보수만 한다. 새 설치와 기존 설치본 이전은 `mah`를 쓴다.
+  codex·antigravity 템플릿과 `.codex-plugin`은 이번 릴리스에서 바꾸지 않았다.
+
 ## [3.9.0] - 2026-08-23
 
 ### Added

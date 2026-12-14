@@ -13,6 +13,33 @@
 
 > **동작 환경**: macOS·Linux에서 개발·검증됨. Windows는 **실험적** — 설치·시스템 구성·클로드 워커·코덱스 워커는 동작하지만, 제미나이 워커는 WSL 등 POSIX 환경(bash·jq·agy)이 필요하며 **아직 검증 전**이다. 정식 Windows 지원은 후속 버전 목표. (자세히는 KNOWN_ISSUES.md KI-3)
 
+## v4 — `mah` 플러그인 (Claude Code)
+
+Claude Code에서는 `mah` 플러그인을 쓴다. 규칙과 코드는 플러그인에만 있고 프로젝트에는 작업
+기록(`tasks/`)과 그 프로젝트 고유 설정(`_local/`)만 남는다. 플러그인을 갱신하면 모든 프로젝트가
+같은 규칙으로 움직인다.
+
+```bash
+claude plugin marketplace add kankadin-tech/multi-agent-harness_2
+claude plugin install mah@multi-agent-harness_2
+```
+
+| 하려는 일 | 방법 |
+|---|---|
+| 새 폴더에 설치 | "멀티 에이전트 시스템 구성해줘" 또는 `mah init` |
+| 기존(레거시) 설치본 이전 | `mah migrate`로 계획을 확인한 뒤 `mah migrate --execute` |
+| 이전 되돌리기 | `mah rollback --execute` |
+| 점검 | `mah doctor` (여러 폴더를 한 번에 보려면 `mah doctor --scan <폴더>`) |
+
+이전은 아무것도 지우지 않는다. 레거시 시스템 파일은 `_local/legacy/`로 옮기고 백업은
+`~/.claude/multi-agent-harness/backups/`에 남긴다. Codex 하네스가 같은 폴더를 쓰고 있으면 Codex가
+읽는 파일은 그대로 둔다.
+
+승인 게이트와 완료 게이트는 플러그인 hook이 강제한다. 하네스 루트(`.harness/manifest.json`이 있는
+폴더)가 아닌 곳에서는 아무 일도 하지 않는다.
+
+Codex·Antigravity에서는 종전대로 아래 `multi-agent-starter`를 쓴다.
+
 ## 무엇을 만들어 주나
 
 선택한 **flavor**에 맞는 시스템 파일 한 세트를 대상 폴더에 생성한다:
